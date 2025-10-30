@@ -1,0 +1,22 @@
+{
+  "name": "apiautenticacao",
+  "version": "1.0.0",
+  "description": "Microsserviço de autenticação simples com Node.js e PostgreSQL",
+  "main": "auth/server.js",
+  "scripts": {
+    "start": "node auth/server.js",
+    "dev": "nodemon auth/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "body-parser": "^2.2.0",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+}
