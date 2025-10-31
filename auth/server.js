@@ -1,12 +1,14 @@
 const express = require('express');
 const bodyParser = require('body-parser');
 const db = require('./db');
+const redisClient = require('./redisClient'); 
 require('dotenv').config();
 
 const app = express();
 app.use(bodyParser.json());
 
 const PORT = process.env.PORT || 3000;
+
 
 function generateToken(email, doc) {
   return Buffer.from(`${email}:${doc}`).toString('base64');
@@ -18,6 +20,35 @@ function extractTokenFromHeader(req) {
   const parts = h.split(' ');
   if (parts.length === 2 && parts[0] === 'SDWork') return parts[1];
   return null;
+}
+
+
+const THROTTLE_LIMIT = parseInt(process.env.THROTTLE_LIMIT || '5', 10); 
+const THROTTLE_WINDOW = parseInt(process.env.THROTTLE_WINDOW_SECONDS || '60', 10); 
+
+async function throttleMe(req, res, next) {
+  try {
+    const token = extractTokenFromHeader(req);
+    const key = token ? `throttle:token:${token}` : `throttle:ip:${req.ip}`;
+
+    const count = await redisClient.incr(key);
+
+    if (count === 1) {
+      await redisClient.expire(key, THROTTLE_WINDOW);
+    }
+
+    if (count > THROTTLE_LIMIT) {
+      const ttl = await redisClient.ttl(key);
+      return res.status(429).json({
+        message: `Limite de requisições atingido. Tente novamente em ${ttl > 0 ? ttl : THROTTLE_WINDOW} segundos.`,
+      });
+    }
+
+    return next();
+  } catch (err) {
+    console.error('Erro no throttling (Redis):', err);
+    return next();
+  }
 }
 
 
@@ -52,7 +83,6 @@ app.post('/api/v1/auth/signup', async (req, res) => {
   }
 });
 
-
 app.post('/api/v1/auth/login', async (req, res) => {
   const { login, password } = req.body;
 
@@ -73,12 +103,11 @@ app.post('/api/v1/auth/login', async (req, res) => {
     const blockedUntil = user.blocked_until ? new Date(user.blocked_until) : null;
 
     if (blockedUntil && now < blockedUntil) {
-  const localTime = new Date(blockedUntil).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
-  return res.status(403).json({
-    message: `Conta bloqueada até ${localTime}`,
-  });
-}
-
+      const localTime = new Date(blockedUntil).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+      return res.status(403).json({
+        message: `Conta bloqueada até ${localTime}`,
+      });
+    }
 
     if (user.password !== password) {
       let newAttempts = attempts + 1;
@@ -152,7 +181,6 @@ app.post('/api/v1/auth/recuperar-senha', async (req, res) => {
   }
 });
 
-
 app.post('/api/v1/auth/logout', async (req, res) => {
   const token = extractTokenFromHeader(req);
 
@@ -176,7 +204,7 @@ app.post('/api/v1/auth/logout', async (req, res) => {
 });
 
 
-app.get('/api/v1/auth/me', async (req, res) => {
+app.get('/api/v1/auth/me', throttleMe, async (req, res) => {
   const token = extractTokenFromHeader(req);
 
   if (!token) return res.status(400).json({ message: 'token ausente' });
