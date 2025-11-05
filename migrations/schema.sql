@@ -1,4 +1,3 @@
-
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
@@ -7,6 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
   user_name TEXT,
   full_name TEXT,
   loggedin BOOLEAN DEFAULT FALSE,
+  login_attempts INT DEFAULT 0,
+  blocked_until TIMESTAMP,
   created_at TIMESTAMP DEFAULT now(),
   updated_at TIMESTAMP DEFAULT now()
 );
